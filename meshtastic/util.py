@@ -685,6 +685,76 @@ def check_if_newer_version() -> Optional[str]:
     return pypi_version
 
 
+def parse_pio_env(pio_env: str) -> Tuple[str, str]:
+    """Parse the pio_env string to extract hardware model and variant.
+
+    The pio_env format from Meshtastic firmware follows these patterns:
+    - Base hardware only: "tbeam", "heltec-v3", "rak4631"
+    - Hardware with variant: "rak4631_eth_gw", "rak4631_eink_onrxtx", "heltec-mesh-solar-eink"
+
+    Variants are typically separated from the base hardware by an underscore or hyphen.
+    Common variant suffixes include: _dbg, _eth_gw, _eink, _epaper, _oled, _tft, etc.
+
+    Args:
+        pio_env: Platform IO environment string (e.g., "rak4631_eth_gw", "tbeam", "heltec-v3")
+
+    Returns:
+        Tuple of (hardware, variant) where variant is empty string if not present
+
+    Examples:
+        >>> parse_pio_env("rak4631_eth_gw")
+        ('rak4631', 'eth_gw')
+        >>> parse_pio_env("rak4631_eink_onrxtx")
+        ('rak4631', 'eink_onrxtx')
+        >>> parse_pio_env("tbeam")
+        ('tbeam', '')
+        >>> parse_pio_env("heltec-mesh-solar-eink")
+        ('heltec-mesh-solar', 'eink')
+    """
+    if not pio_env:
+        return ("", "")
+
+    # Known variant suffixes that appear after the base hardware name
+    # These are determined from the firmware platformio configs
+    known_variants = {
+        'dbg', 'eth_gw', 'eink', 'epaper', 'oled', 'tft', 'inkhud',
+        'eink_onrxtx', 'nomadstar_meteor_pro', 'onrxtx'
+    }
+
+    # Try to split on underscore first (most common separator for variants)
+    if '_' in pio_env:
+        parts = pio_env.split('_')
+        # Check if any suffix matches known variants
+        for i in range(1, len(parts)):
+            potential_variant = '_'.join(parts[i:])
+            if any(variant in potential_variant for variant in known_variants):
+                hardware = '_'.join(parts[:i])
+                variant = potential_variant
+                return (hardware, variant)
+
+        # If no known variant found, check if last part looks like a variant
+        # (contains common variant keywords)
+        last_part = parts[-1]
+        if last_part in known_variants or any(kw in last_part for kw in ['ink', 'paper', 'display', 'gw', 'dbg']):
+            hardware = '_'.join(parts[:-1])
+            variant = last_part
+            return (hardware, variant)
+
+    # Try hyphen separator for variants (e.g., "heltec-mesh-solar-eink")
+    if '-' in pio_env:
+        parts = pio_env.split('-')
+        # Check last part for known variant suffixes
+        if len(parts) > 1:
+            last_part = parts[-1]
+            if last_part in known_variants or any(kw in last_part for kw in ['ink', 'paper', 'display', 'gw', 'dbg', 'oled', 'tft']):
+                hardware = '-'.join(parts[:-1])
+                variant = last_part
+                return (hardware, variant)
+
+    # No variant detected, entire string is hardware
+    return (pio_env, "")
+
+
 def message_to_json(message: Message, multiline: bool=False) -> str:
     """Return protobuf message as JSON. Always print all fields, even when not present in data."""
     try:

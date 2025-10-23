@@ -197,7 +197,19 @@ class MeshInterface:  # pylint: disable=R0902
         owner = f"Owner: {self.getLongName()} ({self.getShortName()})"
         myinfo = ""
         if self.myInfo:
-            myinfo = f"\nMy info: {message_to_json(self.myInfo)}"
+            myinfo_json = message_to_json(self.myInfo)
+            # Parse pio_env to extract hardware and variant information
+            if self.myInfo.pio_env:
+                from meshtastic.util import parse_pio_env
+                hardware, variant = parse_pio_env(self.myInfo.pio_env)
+                # Convert JSON string to dict, add parsed fields, convert back
+                myinfo_dict = json.loads(myinfo_json)
+                myinfo_dict["hardwareModel"] = hardware
+                # Only override firmwareEdition if there's a variant suffix
+                if variant:
+                    myinfo_dict["firmwareEdition"] = variant
+                myinfo_json = json.dumps(myinfo_dict)
+            myinfo = f"\nMy info: {myinfo_json}"
         metadata = ""
         if self.metadata:
             metadata = f"\nMetadata: {message_to_json(self.metadata)}"
